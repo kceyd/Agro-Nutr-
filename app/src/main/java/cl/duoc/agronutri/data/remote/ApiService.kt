@@ -1,7 +1,10 @@
 package cl.duoc.agronutri.data.remote
 
+import cl.duoc.agronutri.BuildConfig
 import cl.duoc.agronutri.data.local.Medicion
 import cl.duoc.agronutri.data.local.Predio
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -53,21 +56,47 @@ interface MedicionesApi {
     suspend fun sincronizar(@Body mediciones: List<MedicionDto>): Response<Unit>
 }
 
+data class UsuarioLoginDto(
+    val correo: String,
+    val password: String,
+    val rol: String
+)
+
+/** Respuesta de usuarios-service (nunca trae la contraseña ni su hash). */
+data class UsuarioRemotoDto(
+    val id: Long,
+    val nombre: String,
+    val correo: String,
+    val rol: String,
+    val activo: Boolean
+)
+
 /** usuarios-service (puerto 8082). */
 interface UsuariosApi {
     @POST("api/usuarios/registro")
     suspend fun registrar(@Body usuario: UsuarioRegistroDto): Response<Unit>
+
+    /** 200 con el usuario si las credenciales y el perfil son correctos; 401 si no. */
+    @POST("api/usuarios/login")
+    suspend fun login(@Body credenciales: UsuarioLoginDto): Response<UsuarioRemotoDto>
 }
 
 object RetrofitProvider {
-    // 10.0.2.2 = localhost del PC visto desde el emulador de Android Studio.
-    // En un teléfono real cambia HOST por la IP de tu PC (ej: "http://192.168.1.50")
-    // y agrega esa IP en res/xml/network_security_config.xml.
-    private const val HOST = "http://10.0.2.2"
+    // El host sale de local.properties (backend.host) a través de BuildConfig.
+    // Por defecto es 10.0.2.2, el localhost del PC visto desde el emulador de Android Studio.
+    private val HOST = "http://${BuildConfig.BACKEND_HOST}"
+
+    // Tiempos cortos: si el PC no responde, la app sigue offline y reintenta después.
+    private val cliente = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .writeTimeout(10, TimeUnit.SECONDS)
+        .build()
 
     private fun <T> crear(puerto: Int, servicio: Class<T>): T =
         Retrofit.Builder()
             .baseUrl("$HOST:$puerto/")
+            .client(cliente)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(servicio)

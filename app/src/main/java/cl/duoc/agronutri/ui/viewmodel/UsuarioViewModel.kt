@@ -7,6 +7,7 @@ import cl.duoc.agronutri.data.AgroRepository
 import cl.duoc.agronutri.data.local.AppDatabase
 import cl.duoc.agronutri.data.local.Usuario
 import cl.duoc.agronutri.data.remote.RetrofitProvider
+import cl.duoc.agronutri.data.remote.UsuarioLoginDto
 import cl.duoc.agronutri.data.remote.UsuarioRegistroDto
 import cl.duoc.agronutri.domain.Validacion
 import kotlinx.coroutines.Dispatchers
@@ -172,26 +173,24 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
             _estado.value = EstadoUsuario(cargando = true)
 
             try {
+                val correoLimpio = correo.trim().lowercase()
                 val usuario = withContext(Dispatchers.IO) {
-                    usuarioDao.buscarPorCorreo(correo.trim().lowercase())
+                    usuarioDao.buscarPorCorreo(correoLimpio)
                 }
 
-                if (usuario == null || usuario.rol != rol.name) {
-                    _estado.value = EstadoUsuario(
-                        mensaje = "Correo, contraseña o perfil incorrecto."
-                    )
-                    return@launch
-                }
+                // 1) Primero la cuenta local: funciona sin red.
+                val okLocal = usuario != null && usuario.rol == rol.name &&
+                    withContext(Dispatchers.Default) {
+                        verificarClave(contrasena, usuario.passwordSalt, usuario.passwordHash)
+                    }
 
-                val claveCorrecta = withContext(Dispatchers.Default) {
-                    verificarClave(
-                        contrasena,
-                        usuario.passwordSalt,
-                        usuario.passwordHash
-                    )
-                }
+                // 2) Si no está en este teléfono (por ejemplo, las cuentas demo o una cuenta creada en
+                //    otro equipo), se consulta usuarios-service y, si responde OK, se guarda una copia
+                //    local para que la próxima vez funcione sin conexión.
+                val ok = okLocal || (AgroRepository.USAR_BACKEND_REAL &&
+                    loginRemoto(correoLimpio, contrasena, rol, usuario))
 
-                if (!claveCorrecta) {
+                if (!ok) {
                     _estado.value = EstadoUsuario(
                         mensaje = "Correo, contraseña o perfil incorrecto."
                     )
@@ -209,6 +208,36 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
         }
+    }
+
+    /**
+     * Valida las credenciales contra usuarios-service. Sin red o con el servidor apagado devuelve
+     * false (la pantalla muestra el mismo mensaje que con datos incorrectos).
+     */
+    private suspend fun loginRemoto(
+        correo: String,
+        contrasena: String,
+        rol: Rol,
+        copiaLocal: Usuario?
+    ): Boolean = withContext(Dispatchers.IO) {
+        val remoto = try {
+            val r = RetrofitProvider.usuarios.login(UsuarioLoginDto(correo, contrasena, rol.name))
+            if (r.isSuccessful) r.body() else null
+        } catch (e: Exception) {
+            null
+        } ?: return@withContext false
+
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val datos = Usuario(
+            nombre = remoto.nombre,
+            correo = correo,
+            rol = remoto.rol,
+            passwordHash = generarHash(contrasena, salt),
+            passwordSalt = Base64.getEncoder().encodeToString(salt)
+        )
+        if (copiaLocal == null) usuarioDao.insertar(datos)
+        else usuarioDao.actualizar(datos.copy(id = copiaLocal.id))
+        true
     }
 
     private fun generarHash(

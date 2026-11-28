@@ -11,3 +11,9 @@
 
 
 build/
+
+# Maven (microservicios)
+target/
+
+# Secretos del despliegue en AWS (backend/.env)
+backend/.env

@@ -11,6 +11,36 @@ val keystoreProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// ---------- Conexión con los microservicios (backend/) ----------
+// Se configura en local.properties, sin tocar código:
+//   backend.host=192.168.1.50   IP del PC donde corre Docker. Por defecto 10.0.2.2 (el PC visto desde el emulador).
+//                               Con un teléfono por USB también sirve localhost + "adb reverse" (ver README).
+//   backend.usar=false          La app no llama al backend y la sincronización se simula.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val backendUsar = localProps.getProperty("backend.usar", "true").trim().toBoolean()
+val backendHost = localProps.getProperty("backend.host", "10.0.2.2").trim()
+require(Regex("^[A-Za-z0-9.-]+$").matches(backendHost)) {
+    "backend.host debe ser solo una IP o un nombre de host (sin http:// ni puerto): '$backendHost'"
+}
+
+// network_security_config.xml se genera para permitir http (sin TLS) SOLO hacia el host del backend.
+// Todo el resto del tráfico (por ejemplo Open-Meteo) sigue exigiendo https.
+val resGenerados = layout.buildDirectory.dir("generated/res/backend").get().asFile
+resGenerados.resolve("xml").apply { mkdirs() }.resolve("network_security_config.xml").writeText(
+    """
+    <?xml version="1.0" encoding="utf-8"?>
+    <!-- Archivo generado por app/build.gradle.kts a partir de backend.host. No editar a mano. -->
+    <network-security-config>
+        <domain-config cleartextTrafficPermitted="true">
+            ${setOf(backendHost, "10.0.2.2", "localhost").joinToString("\n            ") { "<domain includeSubdomains=\"false\">$it</domain>" }}
+        </domain-config>
+    </network-security-config>
+    """.trimIndent() + "\n"
+)
+
 android {
     namespace = "cl.duoc.agronutri"
     compileSdk = 35
@@ -31,7 +61,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+
+        buildConfigField("boolean", "USAR_BACKEND_REAL", backendUsar.toString())
+        buildConfigField("String", "BACKEND_HOST", "\"$backendHost\"")
     }
+
+    sourceSets["main"].res.srcDir(resGenerados)
 
     buildTypes {
         release {
@@ -53,6 +88,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

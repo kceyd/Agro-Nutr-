@@ -1,5 +1,6 @@
 package cl.duoc.agronutri.data
 
+import cl.duoc.agronutri.BuildConfig
 import cl.duoc.agronutri.data.local.Medicion
 import cl.duoc.agronutri.data.local.MedicionConPredio
 import cl.duoc.agronutri.data.local.MedicionDao
@@ -21,9 +22,11 @@ class AgroRepository(
     private val medicionDao: MedicionDao
 ) {
     companion object {
-        // false = la sincronización se simula (la app funciona sin backend).
-        // true  = envía a predios-service (8081) y mediciones-service (8083). Ver backend/README.md
-        const val USAR_BACKEND_REAL = false
+        // true (por defecto) = envía a predios-service (8081) y mediciones-service (8083)
+        //                        y usa usuarios-service (8082) para registro y login.
+        // false               = la sincronización se simula (la app funciona sin backend).
+        // Se cambia con backend.usar en local.properties (ver app/build.gradle.kts y README).
+        val USAR_BACKEND_REAL: Boolean = BuildConfig.USAR_BACKEND_REAL
     }
 
     fun predios(): Flow<List<PredioResumen>> = predioDao.observarResumen()
