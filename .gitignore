@@ -7,9 +7,13 @@
 /captures
 .externalNativeBuild
 .cxx
-*.apk
 *.aab
-*.jks
-*.keystore
 
-keystore.properties
+
+build/
+
+# Maven (microservicios)
+target/
+
+# Secretos del despliegue en AWS (backend/.env)
+backend/.env

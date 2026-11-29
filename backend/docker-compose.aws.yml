@@ -1,0 +1,78 @@
+# Despliegue en un servidor (AWS EC2). Diferencias con docker-compose.yml (desarrollo local):
+#   - MySQL NO publica el puerto 3306: solo lo ven los microservicios, por la red interna de Docker.
+#   - Las contraseñas salen del archivo .env (lo crea aws/instalar.sh con claves al azar). Nunca se suben al repo.
+#   - Los contenedores se reinician solos (también al reiniciar la instancia).
+#   - Memoria acotada para que todo quepa en una t3.small (2 GB).
+#
+# Uso (en la carpeta backend/ del servidor):
+#   docker compose -f docker-compose.aws.yml --env-file .env up -d --build
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: nutriexpert-mysql
+    restart: unless-stopped
+    command: ["--innodb-buffer-pool-size=128M", "--performance-schema=OFF"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD en .env}
+      PREDIOS_DB_PASSWORD: ${PREDIOS_DB_PASSWORD:?Falta PREDIOS_DB_PASSWORD en .env}
+      USUARIOS_DB_PASSWORD: ${USUARIOS_DB_PASSWORD:?Falta USUARIOS_DB_PASSWORD en .env}
+      MEDICIONES_DB_PASSWORD: ${MEDICIONES_DB_PASSWORD:?Falta MEDICIONES_DB_PASSWORD en .env}
+    # Sin "ports": la base no queda expuesta a internet.
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./aws/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  predios-service:
+    build: ./predios-service
+    container_name: nutriexpert-predios
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/nutri_predios?serverTimezone=America/Santiago
+      DB_USER: nutri_predios
+      DB_PASSWORD: ${PREDIOS_DB_PASSWORD}
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:+UseSerialGC
+    ports:
+      - "8081:8081"
+
+  usuarios-service:
+    build: ./usuarios-service
+    container_name: nutriexpert-usuarios
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/nutri_usuarios?serverTimezone=America/Santiago
+      DB_USER: nutri_usuarios
+      DB_PASSWORD: ${USUARIOS_DB_PASSWORD}
+      # true = crea agricultor@demo.cl y asesor@demo.cl (clave Demo1234) si la tabla está vacía.
+      DEMO_USUARIOS: ${DEMO_USUARIOS:-true}
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:+UseSerialGC
+    ports:
+      - "8082:8082"
+
+  mediciones-service:
+    build: ./mediciones-service
+    container_name: nutriexpert-mediciones
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/nutri_mediciones?serverTimezone=America/Santiago
+      DB_USER: nutri_mediciones
+      DB_PASSWORD: ${MEDICIONES_DB_PASSWORD}
+      JAVA_TOOL_OPTIONS: -Xmx256m -XX:+UseSerialGC
+    ports:
+      - "8083:8083"
+
+volumes:
+  mysql_data:
