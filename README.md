@@ -146,6 +146,14 @@ Los pasos están en [`backend/README.md`](backend/README.md#desplegar-en-aws-ec2
 
 El Learner Lab apaga la instancia al terminar cada sesión: antes de usar la app hay que entrar al laboratorio y presionar
 **Start Lab**; los contenedores arrancan solos. Para comprobar que responde: `bash backend/probar.sh 3.218.243.34`.
+
+Swagger de cada microservicio en AWS (abrir con `http://`, no `https://`):
+- predios: http://3.218.243.34:8081/swagger-ui.html
+- usuarios: http://3.218.243.34:8082/swagger-ui.html
+- mediciones: http://3.218.243.34:8083/swagger-ui.html
+
+En cada uno: abrir un endpoint → **Try it out** → **Execute**. Por ejemplo, `GET /api/mediciones` muestra las mediciones
+que la app sincronizó desde el celular.
 Al terminar, **End Lab**: los endpoints no piden autenticación y están abiertos a internet mientras la instancia está encendida.
 
 ### 2. App
@@ -178,6 +186,14 @@ No necesitan MySQL ni Docker: el repositorio se reemplaza por un mock.
 cd backend/predios-service && mvn test      # igual en usuarios-service y mediciones-service
 ```
 Resultado: 54 pruebas, 0 fallas (18 por servicio).
+
+Si `mvn` no se reconoce, falta instalar Maven: descargar Maven 3.9.x desde https://maven.apache.org/download.cgi,
+descomprimirlo, agregar su carpeta `bin` al `Path` y definir `JAVA_HOME` (sirve el Java de Android Studio,
+`C:\Program Files\Android\Android Studio\jbr`). Después hay que abrir una terminal nueva, o reiniciar Android Studio
+si se usa su terminal. La primera ejecución descarga las librerías y tarda unos minutos.
+
+En Android Studio también se pueden correr las pruebas de la app: clic derecho en la carpeta `cl.duoc.agronutri (test)`
+→ **Run 'Tests in cl.duoc.agronutri'**.
 
 ## APK release firmado
 El APK se firma desde Gradle con la llave del repositorio:
@@ -226,3 +242,4 @@ Ver `CONTRIBUTING.md` (ramas por tarea, issues, Pull Requests con revisión cruz
 - `backend/README.md`: microservicios (puertos, bases de datos, cómo levantarlos, datos demo y limitaciones).
 - `docs/MEJORAS_NUTRIEXPERT.md`: mejoras de la v2 y la API externa de clima (v2.1).
 - `CONTRIBUTING.md`: forma de trabajo del equipo.
+- `docs/Guia_Presentacion_NutriExpert.pdf`: guía de la presentación del EFT (qué graba y qué explica cada integrante).
